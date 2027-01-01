@@ -1,4 +1,4 @@
-package com.example.orbit_hopper
+package com.solodev.orbit_hopper
 
 import android.app.Activity
 import android.content.Context
@@ -18,18 +18,31 @@ import android.view.Window
 import android.view.WindowManager
 import kotlin.math.*
 import kotlin.random.Random
-import androidx.core.content.edit
 
 class MainActivity : Activity() {
     private lateinit var game: GameView
+    lateinit var profileRepository: ProfileRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        profileRepository = ProfileRepository(this)
+        val initialProfile = profileRepository.getProfile()
+        // Save initial profile & score to Firebase (without user login)
+        FirebaseScoreManager.saveProfileAndScore(initialProfile)
+
         game = GameView(this)
         setContentView(game)
+    }
+
+    fun openProfileDialog() {
+        val dialog = ProfileDialog(this, profileRepository) { updatedProfile ->
+            game.updateProfile(updatedProfile)
+        }
+        dialog.show()
     }
 
     @Suppress("DEPRECATION")
@@ -62,13 +75,14 @@ private class Spark(var x: Float, var y: Float, val vx: Float, val vy: Float, va
 
 private enum class Mode { TITLE, PLAY, PAUSE, OVER }
 
-private class GameView(context: Context) : View(context) {
+private class GameView(private val mainActivity: MainActivity) : View(mainActivity) {
     private val worldW = 400f
     private var worldH = 800f
     private var scale = 1f
 
-    private val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)
-    private var best = prefs.getInt("best", 0)
+    private var currentProfile: UserProfile = mainActivity.profileRepository.getProfile()
+    private val prefs = mainActivity.getSharedPreferences("orbit", Context.MODE_PRIVATE)
+    private var best = maxOf(prefs.getInt("best", 0), currentProfile.bestScore)
     private val tone: ToneGenerator? =
         try { ToneGenerator(AudioManager.STREAM_MUSIC, 40) } catch (_: RuntimeException) { null }
 
@@ -105,6 +119,12 @@ private class GameView(context: Context) : View(context) {
     private var lastFrame = 0L
     private var acc = 0f
     private var ready = false
+
+    fun updateProfile(profile: UserProfile) {
+        currentProfile = profile
+        best = maxOf(best, profile.bestScore)
+        invalidate()
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
         if (w == 0 || h == 0) return
@@ -175,6 +195,18 @@ private class GameView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val touchY = event.y / scale
+
+            if (mode == Mode.TITLE && touchY in 15f..65f) {
+                mainActivity.openProfileDialog()
+                return true
+            }
+
+            if (mode == Mode.OVER && touchY in (worldH * 0.36f + 150f)..(worldH * 0.36f + 210f)) {
+                mainActivity.openProfileDialog()
+                return true
+            }
+
             press()
             performClick()
         }
@@ -191,10 +223,11 @@ private class GameView(context: Context) : View(context) {
         overAt = time
         burst(x, y, Color.RED, 40)
         beep(ToneGenerator.TONE_PROP_NACK)
-        if (score > best) {
-            best = score
-            prefs.edit { putInt("best", best) }
-        }
+
+        // Save updated score & stars to local profile & Firebase (without user login)
+        currentProfile = mainActivity.profileRepository.updateScores(score, stars)
+        best = currentProfile.bestScore
+        FirebaseScoreManager.saveProfileAndScore(currentProfile)
     }
 
     private fun step(dt: Float) {
@@ -382,6 +415,24 @@ private class GameView(context: Context) : View(context) {
             canvas.label("Tap to let go.", top + 34f, 16f, soft)
             canvas.label("Catch the next ring. Outrun the red void.", top + 56f, 16f, soft)
             canvas.label("Stars push the void back.", top + 78f, 16f, GOLD)
+
+            // Draw Profile pill button at top of title screen
+            val icon = currentProfile.icon
+            val pillTop = 22f
+            val pillBottom = 56f
+            val pillLeft = 30f
+            val pillRight = worldW - 30f
+            paint.color = Color.argb(230, 20, 25, 45)
+            canvas.drawRoundRect(pillLeft, pillTop, pillRight, pillBottom, 18f, 18f, paint)
+
+            paint.color = Color.rgb(0, 229, 255)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            canvas.drawRoundRect(pillLeft, pillTop, pillRight, pillBottom, 18f, 18f, paint)
+
+            paint.style = Paint.Style.FILL
+            canvas.label("${icon.emoji} ${currentProfile.name}  |  PROFILE 👤", 43f, 14f, Color.WHITE, worldW / 2)
+
             canvas.label("TAP TO START", worldH - 60f, 20f)
             return
         }
@@ -395,7 +446,24 @@ private class GameView(context: Context) : View(context) {
             canvas.label("Lost in space", top, 34f)
             canvas.label("Planets: $score   Stars: $stars", top + 40f, 20f, soft)
             canvas.label("Best: $best", top + 70f, 18f, GOLD)
-            canvas.label("Tap to retry", top + 130f, 18f)
+
+            // Profile & Leaderboard button on Over screen
+            val icon = currentProfile.icon
+            val pTop = top + 155f
+            val pBottom = top + 195f
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(230, 20, 25, 45)
+            canvas.drawRoundRect(40f, pTop, worldW - 40f, pBottom, 18f, 18f, paint)
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            paint.color = Color.rgb(0, 229, 255)
+            canvas.drawRoundRect(40f, pTop, worldW - 40f, pBottom, 18f, 18f, paint)
+
+            paint.style = Paint.Style.FILL
+            canvas.label("${icon.emoji} VIEW PROFILE & LEADERBOARD 👤", pTop + 25f, 14f, Color.WHITE)
+
+            canvas.label("Tap anywhere else to retry", top + 115f, 16f, soft)
         }
     }
 

@@ -1,4 +1,4 @@
-package com.example.orbit_hopper
+package com.solodev.orbit_hopper
 
 import org.junit.Test
 

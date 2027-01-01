@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "693881682425",
+    "project_id": "orbit-hopper-game",
+    "storage_bucket": "orbit-hopper-game.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:693881682425:android:16a166040697522edce528",
+        "android_client_info": {
+          "package_name": "com.solodev.orbit_hopper"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBy_Fec88i5n1iLlKl4ww4l3Wf3V4M8b8E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

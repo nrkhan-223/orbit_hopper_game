@@ -1,4 +1,4 @@
-package com.example.orbit_hopper.ui.theme
+package com.solodev.orbit_hopper.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
